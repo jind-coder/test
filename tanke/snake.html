@@ -1,0 +1,1046 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>贪吃蛇 · 宇宙霓虹</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap');
+
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg-deep: #0a0a1a;
+    --neon-cyan: #00f0ff;
+    --neon-purple: #b347ea;
+    --neon-pink: #ff2d95;
+    --neon-gold: #ffd700;
+    --neon-blue: #4da6ff;
+    --panel-bg: rgba(10, 10, 30, 0.75);
+    --panel-border: rgba(179, 71, 234, 0.4);
+  }
+
+  body {
+    background: var(--bg-deep);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100dvh;
+    font-family: 'Orbitron', 'Segoe UI', system-ui, sans-serif;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  .game-wrapper {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+  }
+
+  .header {
+    display: flex;
+    align-items: center;
+    gap: 40px;
+    z-index: 10;
+  }
+
+  .score-panel {
+    background: var(--panel-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--panel-border);
+    border-radius: 16px;
+    padding: 12px 28px;
+    text-align: center;
+    min-width: 130px;
+    box-shadow: 0 0 20px rgba(179, 71, 234, 0.2), inset 0 1px 0 rgba(255,255,255,0.05);
+  }
+
+  .score-label {
+    font-size: 11px;
+    letter-spacing: 3px;
+    color: rgba(255,255,255,0.5);
+    text-transform: uppercase;
+  }
+
+  .score-value {
+    font-size: 36px;
+    font-weight: 900;
+    background: linear-gradient(135deg, var(--neon-cyan), var(--neon-purple));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    line-height: 1.1;
+  }
+
+  .high-score-value {
+    font-size: 24px;
+    font-weight: 700;
+    color: var(--neon-gold);
+  }
+
+  canvas {
+    border-radius: 12px;
+    box-shadow: 0 0 40px rgba(179, 71, 234, 0.25), 0 0 80px rgba(0, 240, 255, 0.1);
+    display: block;
+    max-width: 90vw;
+    max-height: 90vw;
+  }
+
+  .mobile-controls {
+    display: none;
+    z-index: 10;
+  }
+
+  .dpad {
+    display: grid;
+    grid-template-columns: 70px 70px 70px;
+    grid-template-rows: 70px 70px 70px;
+    gap: 4px;
+  }
+
+  .dpad-btn {
+    background: var(--panel-bg);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--panel-border);
+    border-radius: 14px;
+    color: rgba(255,255,255,0.7);
+    font-size: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.1s;
+    box-shadow: 0 0 12px rgba(179, 71, 234, 0.15);
+  }
+
+  .dpad-btn:active {
+    background: rgba(179, 71, 234, 0.35);
+    color: var(--neon-cyan);
+    box-shadow: 0 0 20px rgba(0, 240, 255, 0.4);
+    transform: scale(0.93);
+  }
+
+  .dpad-center {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    cursor: default;
+  }
+
+  .dpad-center:active { transform: none; background: transparent; color: rgba(255,255,255,0.7); }
+
+  .hint-text {
+    color: rgba(255,255,255,0.35);
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-align: center;
+    margin-top: 8px;
+  }
+
+  .slowdown-indicator {
+    position: fixed;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(77, 166, 255, 0.25);
+    border: 1px solid var(--neon-blue);
+    border-radius: 20px;
+    padding: 6px 20px;
+    color: var(--neon-blue);
+    font-size: 13px;
+    letter-spacing: 2px;
+    z-index: 20;
+    animation: fadeInOut 0.4s ease;
+    pointer-events: none;
+  }
+
+  @keyframes fadeInOut {
+    from { opacity: 0; transform: translateX(-50%) translateY(-8px); }
+    to { opacity: 1; transform: translateX(-50%) translateY(0); }
+  }
+
+  @media (max-width: 650px), (hover: none) and (pointer: coarse) {
+    .mobile-controls { display: block; }
+    canvas { max-width: 95vw; max-height: 95vw; }
+    .header { gap: 16px; }
+    .score-panel { padding: 8px 16px; min-width: 90px; }
+    .score-value { font-size: 26px; }
+    .high-score-value { font-size: 18px; }
+  }
+</style>
+</head>
+<body>
+<div class="game-wrapper">
+  <div class="header">
+    <div class="score-panel">
+      <div class="score-label">分数</div>
+      <div class="score-value" id="score">0</div>
+    </div>
+    <div class="score-panel">
+      <div class="score-label">最高</div>
+      <div class="high-score-value" id="highScore">0</div>
+    </div>
+  </div>
+  <canvas id="game"></canvas>
+  <div class="mobile-controls" id="mobileControls">
+    <div class="dpad">
+      <div></div>
+      <button class="dpad-btn" data-dir="up">▲</button>
+      <div></div>
+      <button class="dpad-btn" data-dir="left">◀</button>
+      <button class="dpad-btn dpad-center" data-dir="pause">⏯</button>
+      <button class="dpad-btn" data-dir="right">▶</button>
+      <div></div>
+      <button class="dpad-btn" data-dir="down">▼</button>
+      <div></div>
+    </div>
+    <div class="hint-text">滑动屏幕 或 使用方向键</div>
+  </div>
+</div>
+<div class="slowdown-indicator" id="slowdown" style="display:none">减速中</div>
+
+<script>
+// ──────────────────────────────────────
+// AUDIO ENGINE — Web Audio API
+// ──────────────────────────────────────
+class AudioEngine {
+  constructor() {
+    this.ctx = null;
+    this.enabled = true;
+  }
+
+  init() {
+    if (this.ctx) return;
+    try {
+      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    } catch { this.enabled = false; }
+  }
+
+  _play(freq, type, duration, vol = 0.08, ramp = true) {
+    if (!this.enabled || !this.ctx) return;
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    gain.gain.setValueAtTime(vol, t);
+    if (ramp) gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(t);
+    osc.stop(t + duration);
+  }
+
+  eat() {
+    this._play(880, 'sine', 0.12, 0.06);
+    setTimeout(() => this._play(1100, 'sine', 0.1, 0.05), 60);
+  }
+
+  goldenEat() {
+    this._play(660, 'triangle', 0.1, 0.07);
+    setTimeout(() => this._play(880, 'triangle', 0.08, 0.06), 50);
+    setTimeout(() => this._play(1100, 'triangle', 0.12, 0.07), 100);
+  }
+
+  slowdownEat() {
+    this._play(400, 'sine', 0.3, 0.07);
+    setTimeout(() => this._play(300, 'sine', 0.3, 0.06), 150);
+  }
+
+  die() {
+    this._play(200, 'sawtooth', 0.35, 0.08);
+    setTimeout(() => this._play(150, 'sawtooth', 0.3, 0.07), 120);
+    setTimeout(() => this._play(100, 'sawtooth', 0.45, 0.08), 240);
+  }
+
+  pause() {
+    this._play(500, 'sine', 0.08, 0.04);
+    setTimeout(() => this._play(700, 'sine', 0.08, 0.04), 80);
+  }
+}
+
+// ──────────────────────────────────────
+// PARTICLE SYSTEM
+// ──────────────────────────────────────
+class ParticleSystem {
+  constructor() {
+    this.particles = [];
+    this.max = 200;
+  }
+
+  emit(x, y, color, count = 12) {
+    for (let i = 0; i < count; i++) {
+      if (this.particles.length >= this.max) break;
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.8;
+      const speed = 1.5 + Math.random() * 3;
+      this.particles.push({
+        x, y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 1,
+        decay: 0.015 + Math.random() * 0.035,
+        color,
+        size: 2 + Math.random() * 3,
+      });
+    }
+  }
+
+  dissolveSnake(segments, colors) {
+    for (let i = 0; i < segments.length; i++) {
+      const s = segments[i];
+      const color = colors[i % colors.length];
+      for (let j = 0; j < 2; j++) {
+        if (this.particles.length >= this.max) break;
+        this.particles.push({
+          x: s.x,
+          y: s.y,
+          vx: (Math.random() - 0.5) * 4,
+          vy: (Math.random() - 0.5) * 4,
+          life: 1,
+          decay: 0.008 + Math.random() * 0.025,
+          color,
+          size: 2 + Math.random() * 3,
+        });
+      }
+    }
+  }
+
+  update() {
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.life -= p.decay;
+      p.size *= 0.995;
+      if (p.life <= 0) this.particles.splice(i, 1);
+    }
+  }
+
+  draw(ctx) {
+    for (const p of this.particles) {
+      ctx.save();
+      ctx.globalAlpha = p.life;
+      ctx.fillStyle = p.color;
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur = 6;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  clear() {
+    this.particles.length = 0;
+  }
+}
+
+// ──────────────────────────────────────
+// STAR FIELD (background)
+// ──────────────────────────────────────
+class StarField {
+  constructor(w, h) {
+    this.stars = [];
+    this.resize(w, h);
+  }
+
+  resize(w, h) {
+    this.w = w;
+    this.h = h;
+    this.stars = [];
+    for (let i = 0; i < 80; i++) {
+      this.stars.push({
+        x: Math.random() * w,
+        y: Math.random() * h,
+        r: Math.random() * 1.2 + 0.3,
+        twinkle: Math.random() * Math.PI * 2,
+        speed: Math.random() * 0.015 + 0.005,
+        baseAlpha: Math.random() * 0.5 + 0.2,
+      });
+    }
+  }
+
+  update() {
+    for (const s of this.stars) {
+      s.twinkle += s.speed;
+      s.y += 0.08;
+      if (s.y > this.h + 5) { s.y = -5; s.x = Math.random() * this.w; }
+    }
+  }
+
+  draw(ctx) {
+    for (const s of this.stars) {
+      const alpha = s.baseAlpha + Math.sin(s.twinkle) * 0.25;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0.05, alpha);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+}
+
+// ──────────────────────────────────────
+// GAME
+// ──────────────────────────────────────
+const CELL = 20;
+const COLS = 30;
+const ROWS = 30;
+const CANVAS_W = COLS * CELL;
+const CANVAS_H = ROWS * CELL;
+
+const SNAKE_COLORS = ['#00f0ff', '#00d4e0', '#b347ea', '#c860f0', '#ff2d95'];
+const FOOD_COLORS = {
+  normal: '#00f0ff',
+  golden: '#ffd700',
+  slowdown: '#4da6ff',
+};
+
+const MODES = {
+  classic:  { name: '经典模式', wallDeath: true,  obstacles: false },
+  wrap:     { name: '穿墙模式', wallDeath: false, obstacles: false },
+  obstacle: { name: '障碍模式', wallDeath: true,  obstacles: true  },
+};
+const MODE_KEYS = ['classic', 'wrap', 'obstacle'];
+
+class Game {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.audio = new AudioEngine();
+    this.particles = new ParticleSystem();
+    this.stars = new StarField(CANVAS_W, CANVAS_H);
+    this.highScore = parseInt(localStorage.getItem('snakeHighScore') || '0', 10);
+
+    this.state = 'menu';
+    this.mode = 'classic';
+    this.score = 0;
+    this.baseInterval = 140;
+    this.interval = this.baseInterval;
+    this.minInterval = 55;
+    this.speedStep = 7;
+    this.slowdownTimer = 0;
+
+    this.snake = [];
+    this.dir = { x: 1, y: 0 };
+    this.nextDir = { x: 1, y: 0 };
+    this.food = null;
+    this.goldenFood = null;
+    this.slowdownFood = null;
+    this.obstacles = [];
+    this.lastTime = 0;
+    this.animId = null;
+    this.frameAccum = 0;
+    this.deathParticlesDone = false;
+    this.deathTimer = 0;
+
+    this._bindInput();
+    this._resetGameData();
+    this._spawnInitialObstacles();
+    this._startLoop();
+  }
+
+  // ── Input ──────────────────────────
+  _bindInput() {
+    window.addEventListener('keydown', (e) => {
+      if (this.state === 'menu') {
+        this.audio.init();
+        const num = parseInt(e.key);
+        if (num >= 1 && num <= 3) {
+          this.mode = MODE_KEYS[num - 1];
+          this._startPlaying();
+        }
+        return;
+      }
+      if (this.state === 'gameover' && this.deathParticlesDone) {
+        const num = parseInt(e.key);
+        if (num >= 1 && num <= 3) {
+          this.mode = MODE_KEYS[num - 1];
+          this._startPlaying();
+        }
+        return;
+      }
+      if (e.key === ' ' || e.key === 'p') {
+        e.preventDefault();
+        if (this.state === 'playing') this._pause();
+        else if (this.state === 'paused') this._resume();
+        return;
+      }
+      if (this.state !== 'playing') return;
+      const map = {
+        ArrowUp:    { x: 0, y: -1 },
+        ArrowDown:  { x: 0, y: 1 },
+        ArrowLeft:  { x: -1, y: 0 },
+        ArrowRight: { x: 1, y: 0 },
+        w: { x: 0, y: -1 }, W: { x: 0, y: -1 },
+        s: { x: 0, y: 1 },  S: { x: 0, y: 1 },
+        a: { x: -1, y: 0 }, A: { x: -1, y: 0 },
+        d: { x: 1, y: 0 },  D: { x: 1, y: 0 },
+      };
+      const d = map[e.key];
+      if (d) { e.preventDefault(); this._setDirection(d); }
+    });
+
+    // Mobile dpad buttons
+    document.querySelectorAll('.dpad-btn').forEach(btn => {
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        const dir = btn.dataset.dir;
+        if (this.state === 'menu') {
+          this.audio.init();
+          if (dir === 'pause') {
+            this._startPlaying();
+          } else {
+            const idx = MODE_KEYS.indexOf(this.mode);
+            this.mode = MODE_KEYS[(idx + 1) % 3];
+          }
+          return;
+        }
+        if (this.state === 'gameover' && this.deathParticlesDone) {
+          this._startPlaying();
+          return;
+        }
+        if (dir === 'pause') {
+          if (this.state === 'playing') this._pause();
+          else if (this.state === 'paused') this._resume();
+          return;
+        }
+        if (this.state !== 'playing') return;
+        const map = {
+          up: { x: 0, y: -1 }, down: { x: 0, y: 1 },
+          left: { x: -1, y: 0 }, right: { x: 1, y: 0 },
+        };
+        this._setDirection(map[dir]);
+      });
+    });
+
+    // Swipe
+    let touchStart = null;
+    this.canvas.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 1) {
+        touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      }
+    }, { passive: true });
+    this.canvas.addEventListener('touchend', (e) => {
+      if (!touchStart) return;
+      if (this.state === 'menu') {
+        this.audio.init();
+        const idx = MODE_KEYS.indexOf(this.mode);
+        this.mode = MODE_KEYS[(idx + 1) % 3];
+        touchStart = null;
+        return;
+      }
+      if (this.state === 'gameover' && this.deathParticlesDone) {
+        this._startPlaying();
+        touchStart = null;
+        return;
+      }
+      if (this.state !== 'playing') { touchStart = null; return; }
+      const dx = (e.changedTouches[0]?.clientX || 0) - touchStart.x;
+      const dy = (e.changedTouches[0]?.clientY || 0) - touchStart.y;
+      const threshold = 25;
+      if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > threshold) {
+        this._setDirection({ x: dx > 0 ? 1 : -1, y: 0 });
+      } else if (Math.abs(dy) > threshold) {
+        this._setDirection({ x: 0, y: dy > 0 ? 1 : -1 });
+      }
+      touchStart = null;
+    });
+  }
+
+  _setDirection(d) {
+    if (d.x === -this.dir.x && d.y === -this.dir.y) return;
+    this.nextDir = d;
+  }
+
+  // ── State machine ──────────────────
+  _startPlaying() {
+    this._resetGameData();
+    this.obstacles = this.mode === 'obstacle' ? this._generateObstacles() : [];
+    this.audio.init();
+    this.state = 'playing';
+    this.deathParticlesDone = false;
+    this.deathTimer = 0;
+  }
+
+  _pause() {
+    this.state = 'paused';
+    this.audio.pause();
+  }
+
+  _resume() {
+    this.state = 'playing';
+    this.lastTime = performance.now();
+    this.frameAccum = 0;
+  }
+
+  _die() {
+    this.state = 'gameover';
+    this.deathParticlesDone = false;
+    this.deathTimer = 0;
+    this.particles.dissolveSnake(this.snake, SNAKE_COLORS);
+    this.audio.die();
+    if (this.score > this.highScore) {
+      this.highScore = this.score;
+      localStorage.setItem('snakeHighScore', String(this.highScore));
+      document.getElementById('highScore').textContent = this.highScore;
+    }
+  }
+
+  _resetGameData() {
+    const cx = Math.floor(COLS / 2);
+    const cy = Math.floor(ROWS / 2);
+    this.snake = [
+      { x: cx, y: cy },
+      { x: cx - 1, y: cy },
+      { x: cx - 2, y: cy },
+    ];
+    this.dir = { x: 1, y: 0 };
+    this.nextDir = { x: 1, y: 0 };
+    this.score = 0;
+    this.interval = this.baseInterval;
+    this.slowdownTimer = 0;
+    this.food = this._randomFoodPos();
+    this.goldenFood = null;
+    this.slowdownFood = null;
+    this.particles.clear();
+    this.frameAccum = 0;
+    document.getElementById('score').textContent = '0';
+    document.getElementById('slowdown').style.display = 'none';
+  }
+
+  _generateObstacles() {
+    const obs = [];
+    const count = 14;
+    let tries = 0;
+    while (obs.length < count && tries < count * 20) {
+      tries++;
+      const ox = Math.floor(Math.random() * COLS);
+      const oy = Math.floor(Math.random() * ROWS);
+      if (this._isOccupied(ox, oy)) continue;
+      obs.push({ x: ox, y: oy });
+    }
+    return obs;
+  }
+
+  _spawnInitialObstacles() {
+    this.obstacles = [];
+  }
+
+  _isOccupied(x, y) {
+    if (this.snake.some(s => s.x === x && s.y === y)) return true;
+    if (this.food && this.food.x === x && this.food.y === y) return true;
+    if (this.goldenFood && this.goldenFood.x === x && this.goldenFood.y === y) return true;
+    if (this.slowdownFood && this.slowdownFood.x === x && this.slowdownFood.y === y) return true;
+    if (this.obstacles.some(o => o.x === x && o.y === y)) return true;
+    return false;
+  }
+
+  _randomFoodPos() {
+    let pos;
+    do {
+      pos = {
+        x: Math.floor(Math.random() * COLS),
+        y: Math.floor(Math.random() * ROWS),
+      };
+    } while (this._isOccupied(pos.x, pos.y));
+    return pos;
+  }
+
+  // ── Update ─────────────────────────
+  _update(dt) {
+    this.stars.update();
+    this.particles.update();
+
+    if (this.state === 'gameover') {
+      this.deathTimer += dt;
+      if (this.deathTimer > 2000) this.deathParticlesDone = true;
+      return;
+    }
+
+    if (this.state !== 'playing') return;
+
+    this.frameAccum += dt;
+    const effectiveInterval = this.slowdownTimer > 0 ? this.interval * 2 : this.interval;
+    if (this.frameAccum < effectiveInterval) return;
+    this.frameAccum -= effectiveInterval;
+
+    // Apply next direction
+    this.dir = { ...this.nextDir };
+
+    // Move snake
+    const head = this.snake[0];
+    let nx = head.x + this.dir.x;
+    let ny = head.y + this.dir.y;
+
+    // Wrap mode
+    if (this.mode === 'wrap') {
+      if (nx < 0) nx = COLS - 1;
+      if (nx >= COLS) nx = 0;
+      if (ny < 0) ny = ROWS - 1;
+      if (ny >= ROWS) ny = 0;
+    }
+
+    // Wall death
+    if (MODES[this.mode].wallDeath) {
+      if (nx < 0 || nx >= COLS || ny < 0 || ny >= ROWS) { this._die(); return; }
+    }
+
+    // Obstacle collision
+    if (this.obstacles.some(o => o.x === nx && o.y === ny)) { this._die(); return; }
+
+    // Self collision (exclude tail since it will move away unless we grow)
+    const willGrow = this._checkFoodCollision({ x: nx, y: ny });
+    const bodyToCheck = willGrow ? this.snake : this.snake.slice(0, -1);
+    if (bodyToCheck.some(s => s.x === nx && s.y === ny)) { this._die(); return; }
+
+    this.snake.unshift({ x: nx, y: ny });
+    if (!willGrow) this.snake.pop();
+
+    // Slowdown timer
+    if (this.slowdownTimer > 0) {
+      this.slowdownTimer -= effectiveInterval;
+      if (this.slowdownTimer <= 0) {
+        this.slowdownTimer = 0;
+        document.getElementById('slowdown').style.display = 'none';
+      }
+    }
+
+    // Spawn golden food (8% chance every few ticks)
+    if (!this.goldenFood && Math.random() < 0.005) {
+      this.goldenFood = this._randomFoodPos();
+    }
+
+    // Spawn slowdown food
+    if (!this.slowdownFood && this.slowdownTimer <= 0 && Math.random() < 0.003) {
+      this.slowdownFood = this._randomFoodPos();
+    }
+  }
+
+  _checkFoodCollision(head) {
+    // Golden food (+3, grows snake)
+    if (this.goldenFood && head.x === this.goldenFood.x && head.y === this.goldenFood.y) {
+      this.score += 3;
+      this.audio.goldenEat();
+      this.particles.emit(
+        this.goldenFood.x * CELL + CELL / 2, this.goldenFood.y * CELL + CELL / 2,
+        FOOD_COLORS.golden, 18
+      );
+      this.goldenFood = null;
+      this._updateSpeed();
+      document.getElementById('score').textContent = this.score;
+      return true;
+    }
+
+    // Normal food (+1, grows snake)
+    if (this.food && head.x === this.food.x && head.y === this.food.y) {
+      this.score += 1;
+      this.audio.eat();
+      this.particles.emit(
+        this.food.x * CELL + CELL / 2, this.food.y * CELL + CELL / 2,
+        FOOD_COLORS.normal, 12
+      );
+      this.food = this._randomFoodPos();
+      this._updateSpeed();
+      document.getElementById('score').textContent = this.score;
+      return true;
+    }
+
+    // Slowdown food (does NOT grow snake)
+    if (this.slowdownFood && head.x === this.slowdownFood.x && head.y === this.slowdownFood.y) {
+      this.slowdownTimer = 5000;
+      this.audio.slowdownEat();
+      this.particles.emit(
+        this.slowdownFood.x * CELL + CELL / 2, this.slowdownFood.y * CELL + CELL / 2,
+        FOOD_COLORS.slowdown, 15
+      );
+      this.slowdownFood = null;
+      document.getElementById('slowdown').style.display = 'block';
+      return false;
+    }
+
+    return false;
+  }
+
+  _updateSpeed() {
+    const levels = Math.floor(this.score / this.speedStep);
+    this.interval = Math.max(this.minInterval, this.baseInterval - levels * 8);
+  }
+
+  // ── Render ─────────────────────────
+  _render() {
+    const ctx = this.ctx;
+    const w = CANVAS_W;
+    const h = CANVAS_H;
+
+    // Background gradient
+    const grad = ctx.createRadialGradient(w / 2, h / 2, w * 0.1, w / 2, h / 2, w * 0.8);
+    grad.addColorStop(0, '#1a0a2e');
+    grad.addColorStop(0.5, '#0f0a20');
+    grad.addColorStop(1, '#060610');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle grid
+    ctx.strokeStyle = 'rgba(255,255,255,0.015)';
+    ctx.lineWidth = 0.5;
+    for (let x = 0; x <= COLS; x++) {
+      ctx.beginPath(); ctx.moveTo(x * CELL, 0); ctx.lineTo(x * CELL, h); ctx.stroke();
+    }
+    for (let y = 0; y <= ROWS; y++) {
+      ctx.beginPath(); ctx.moveTo(0, y * CELL); ctx.lineTo(w, y * CELL); ctx.stroke();
+    }
+
+    // Stars
+    this.stars.draw(ctx);
+
+    // Obstacles
+    for (const o of this.obstacles) {
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(o.x * CELL + 2, o.y * CELL + 2, CELL - 4, CELL - 4, 4);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Food
+    if (this.food) this._drawFood(this.food, FOOD_COLORS.normal);
+    if (this.goldenFood) this._drawFood(this.goldenFood, FOOD_COLORS.golden, true);
+    if (this.slowdownFood) this._drawFood(this.slowdownFood, FOOD_COLORS.slowdown);
+
+    // Snake
+    for (let i = this.snake.length - 1; i >= 0; i--) {
+      const s = this.snake[i];
+      const t = this.snake.length > 1 ? i / (this.snake.length - 1) : 0;
+      const colorIdx = Math.floor(t * (SNAKE_COLORS.length - 1));
+      const color = SNAKE_COLORS[Math.min(colorIdx, SNAKE_COLORS.length - 1)];
+      const isHead = i === 0;
+      const size = isHead ? CELL - 2 : CELL - 4;
+      const px = s.x * CELL + CELL / 2;
+      const py = s.y * CELL + CELL / 2;
+
+      ctx.save();
+      ctx.shadowColor = color;
+      ctx.shadowBlur = isHead ? 14 : 8;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      if (isHead) {
+        ctx.arc(px, py, size / 2, 0, Math.PI * 2);
+      } else {
+        ctx.roundRect(s.x * CELL + 2, s.y * CELL + 2, CELL - 4, CELL - 4, 5);
+      }
+      ctx.fill();
+      ctx.restore();
+
+      // Inner highlight on head
+      if (isHead) {
+        ctx.fillStyle = 'rgba(255,255,255,0.2)';
+        ctx.beginPath();
+        ctx.arc(px - 1, py - 1, size / 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Particles
+    this.particles.draw(ctx);
+
+    // Overlays
+    if (this.state === 'menu') this._drawMenu();
+    else if (this.state === 'paused') this._drawOverlay('已暂停', '按 空格键 或 ⏯ 继续', 'rgba(10, 10, 30, 0.7)');
+    else if (this.state === 'gameover') this._drawGameOver();
+  }
+
+  _drawFood(food, color, isGolden = false) {
+    const ctx = this.ctx;
+    const cx = food.x * CELL + CELL / 2;
+    const cy = food.y * CELL + CELL / 2;
+    const pulse = 1 + Math.sin(performance.now() * 0.006) * 0.15;
+
+    ctx.save();
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 12 + (isGolden ? 6 : 0);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 6 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Inner bright spot
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.beginPath();
+    ctx.arc(cx - 1, cy - 1, 2.5 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  _drawMenu() {
+    const ctx = this.ctx;
+    ctx.fillStyle = 'rgba(10, 10, 30, 0.82)';
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+    // Title
+    ctx.textAlign = 'center';
+    ctx.font = '900 42px Orbitron, sans-serif';
+    const titleGrad = ctx.createLinearGradient(CANVAS_W / 2 - 140, 0, CANVAS_W / 2 + 140, 0);
+    titleGrad.addColorStop(0, '#00f0ff');
+    titleGrad.addColorStop(0.5, '#b347ea');
+    titleGrad.addColorStop(1, '#ff2d95');
+    ctx.fillStyle = titleGrad;
+    ctx.shadowColor = '#b347ea';
+    ctx.shadowBlur = 20;
+    ctx.fillText('贪吃蛇', CANVAS_W / 2, 140);
+    ctx.shadowBlur = 0;
+
+    ctx.font = '400 15px Orbitron, sans-serif';
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.fillText('宇 宙 霓 虹', CANVAS_W / 2, 175);
+
+    // Mode buttons
+    const modes = [
+      { key: 'classic', label: '1. 经典模式', desc: '碰墙即死' },
+      { key: 'wrap', label: '2. 穿墙模式', desc: '从对面穿出' },
+      { key: 'obstacle', label: '3. 障碍模式', desc: '躲避随机障碍' },
+    ];
+    const startY = 240;
+    const btnH = 52;
+    const btnW = 340;
+    const gap = 14;
+
+    for (let i = 0; i < modes.length; i++) {
+      const m = modes[i];
+      const by = startY + i * (btnH + gap);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.04)';
+      ctx.strokeStyle = 'rgba(179, 71, 234, 0.3)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(CANVAS_W / 2 - btnW / 2, by, btnW, btnH, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = '400 16px Orbitron, sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(m.label, CANVAS_W / 2, by + 24);
+
+      ctx.font = '400 12px Orbitron, sans-serif';
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      ctx.fillText(m.desc, CANVAS_W / 2, by + 43);
+    }
+
+    // Highlight selected mode
+    const selectedIdx = MODE_KEYS.indexOf(this.mode);
+    const sy = startY + selectedIdx * (btnH + gap);
+    ctx.strokeStyle = '#b347ea';
+    ctx.lineWidth = 2;
+    ctx.shadowColor = '#b347ea';
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.roundRect(CANVAS_W / 2 - btnW / 2, sy, btnW, btnH, 12);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.lineWidth = 1;
+
+    // Footer
+    ctx.font = '400 12px Orbitron, sans-serif';
+    ctx.fillStyle = 'rgba(255,255,255,0.25)';
+    ctx.fillText('按 1 / 2 / 3 选择模式 · 空格暂停', CANVAS_W / 2, startY + 3 * (btnH + gap) + 30);
+    ctx.fillText('WASD / 方向键 / 触屏滑动 控制', CANVAS_W / 2, startY + 3 * (btnH + gap) + 52);
+  }
+
+  _drawOverlay(title, subtitle, bgColor) {
+    const ctx = this.ctx;
+    ctx.fillStyle = bgColor;
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+    ctx.textAlign = 'center';
+    ctx.font = '900 36px Orbitron, sans-serif';
+    const grad = ctx.createLinearGradient(CANVAS_W / 2 - 100, 0, CANVAS_W / 2 + 100, 0);
+    grad.addColorStop(0, '#00f0ff');
+    grad.addColorStop(1, '#b347ea');
+    ctx.fillStyle = grad;
+    ctx.shadowColor = '#b347ea';
+    ctx.shadowBlur = 16;
+    ctx.fillText(title, CANVAS_W / 2, CANVAS_H / 2 - 10);
+    ctx.shadowBlur = 0;
+
+    if (subtitle) {
+      ctx.font = '400 14px Orbitron, sans-serif';
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      ctx.fillText(subtitle, CANVAS_W / 2, CANVAS_H / 2 + 30);
+    }
+  }
+
+  _drawGameOver() {
+    const ctx = this.ctx;
+    ctx.fillStyle = 'rgba(10, 10, 30, 0.75)';
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+    ctx.textAlign = 'center';
+    ctx.font = '900 38px Orbitron, sans-serif';
+    const grad = ctx.createLinearGradient(CANVAS_W / 2 - 100, 0, CANVAS_W / 2 + 100, 0);
+    grad.addColorStop(0, '#ff2d95');
+    grad.addColorStop(1, '#b347ea');
+    ctx.fillStyle = grad;
+    ctx.shadowColor = '#ff2d95';
+    ctx.shadowBlur = 18;
+    ctx.fillText('游戏结束', CANVAS_W / 2, CANVAS_H / 2 - 40);
+    ctx.shadowBlur = 0;
+
+    ctx.font = '400 18px Orbitron, sans-serif';
+    ctx.fillStyle = 'rgba(255,255,255,0.6)';
+    ctx.fillText(`得分: ${this.score}`, CANVAS_W / 2, CANVAS_H / 2 + 10);
+
+    if (this.score >= this.highScore && this.score > 0) {
+      ctx.font = '400 15px Orbitron, sans-serif';
+      ctx.fillStyle = '#ffd700';
+      ctx.fillText('新最高纪录!', CANVAS_W / 2, CANVAS_H / 2 + 45);
+    }
+
+    if (this.deathParticlesDone) {
+      ctx.font = '400 13px Orbitron, sans-serif';
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      ctx.fillText('按 1 / 2 / 3 重新开始', CANVAS_W / 2, CANVAS_H / 2 + 72);
+      ctx.fillText(`当前: ${MODES[this.mode].name}`, CANVAS_W / 2, CANVAS_H / 2 + 94);
+    }
+  }
+
+  // ── Game loop ──────────────────────
+  _startLoop() {
+    this.lastTime = performance.now();
+    const loop = (now) => {
+      const dt = now - this.lastTime;
+      this.lastTime = now;
+      this._update(dt);
+      this._render();
+      this.animId = requestAnimationFrame(loop);
+    };
+    this.animId = requestAnimationFrame(loop);
+  }
+}
+
+// ── Bootstrap ────────────────────────
+window.addEventListener('DOMContentLoaded', () => {
+  const canvas = document.getElementById('game');
+  canvas.width = CANVAS_W;
+  canvas.height = CANVAS_H;
+  document.getElementById('highScore').textContent =
+    localStorage.getItem('snakeHighScore') || '0';
+  new Game(canvas);
+
+  if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+    document.getElementById('mobileControls').style.display = 'block';
+  }
+});
+</script>
+</body>
+</html>
